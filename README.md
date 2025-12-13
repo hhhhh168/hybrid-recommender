@@ -126,7 +126,6 @@ hybrid-recommender/
 ├── pyproject.toml        # Project metadata and tool configuration
 ├── requirements.txt      # Python dependencies
 ├── TOOLING.md            # Modern tooling guide
-├── PROJECT_GUIDELINES.md # Development guidelines
 └── README.md
 ```
 
@@ -455,7 +454,6 @@ git push
 ### Available Documentation
 
 - **[TOOLING.md](TOOLING.md)** - Modern tooling guide (Just, UV, Commitizen)
-- **[PROJECT_GUIDELINES.md](PROJECT_GUIDELINES.md)** - Development guidelines, code style, testing
 - **[justfile](justfile)** - All available commands and workflows
 
 ## License
