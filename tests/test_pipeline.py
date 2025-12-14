@@ -1,114 +1,66 @@
 """
-Test script for data loading and preprocessing pipeline.
+Tests for data loading and preprocessing pipeline.
 """
+
+import pytest
+import pandas as pd
 
 from src.data_loader import DataLoader
 from src.preprocessing import DataPreprocessor
-from src.utils import setup_logger
 
-# Setup logger
-logger = setup_logger("test_pipeline")
 
-def main():
-    logger.info("=" * 60)
-    logger.info("TESTING DATA LOADING AND PREPROCESSING PIPELINE")
-    logger.info("=" * 60)
+class TestDataPreprocessor:
+    """Tests for the preprocessing pipeline."""
 
-    # Test DataLoader
-    logger.info("\n1. Testing DataLoader...")
-    loader = DataLoader()
+    def test_create_interaction_matrix(self, sample_users_df, sample_likes_df):
+        loader = DataLoader.__new__(DataLoader)  # skip __init__
+        preprocessor = DataPreprocessor(loader)
 
-    try:
-        # Load all data
-        users_df, likes_df, matches_df = loader.load_all()
-        logger.info("✓ All data loaded successfully")
-
-        # Validate data
-        is_valid = loader.validate_data()
-        if is_valid:
-            logger.info("✓ Data validation passed")
-        else:
-            logger.warning("✗ Data validation failed (check warnings above)")
-
-        # Get summary
-        summary = loader.get_data_summary()
-        logger.info("\n2. Data Summary:")
-        logger.info(f"  Users: {summary['users']['total']:,}")
-        logger.info(f"    - Premium: {summary['users']['premium_users']:,}")
-        logger.info(f"    - Active: {summary['users']['active_users']:,}")
-        logger.info(f"  Likes: {summary['likes']['total']:,}")
-        logger.info(f"    - Avg per user: {summary['likes']['avg_likes_per_user']:.1f}")
-        logger.info(f"  Matches: {summary['matches']['total']:,}")
-        logger.info(f"    - Match rate: {summary['matches']['match_rate']:.2f}%")
-
-    except Exception as e:
-        logger.error(f"Error in DataLoader: {e}")
-        raise
-
-    # Test DataPreprocessor
-    logger.info("\n3. Testing DataPreprocessor...")
-    preprocessor = DataPreprocessor(loader)
-
-    try:
-        # Test interaction matrix creation
-        logger.info("\n  a) Creating user interaction matrix...")
         matrix, user_to_idx, idx_to_user = preprocessor.create_user_interaction_matrix(
-            likes_df, users_df
+            sample_likes_df, sample_users_df
         )
-        logger.info(f"  ✓ Matrix shape: {matrix.shape}")
-        logger.info(f"  ✓ Non-zero entries: {matrix.nnz:,}")
-        logger.info(f"  ✓ Sparsity: {(1 - matrix.nnz / (matrix.shape[0] * matrix.shape[1])) * 100:.4f}%")
 
-        # Test train-test split
-        logger.info("\n  b) Testing temporal train-test split...")
-        train_likes, test_likes = preprocessor.train_test_split_temporal(likes_df, test_size=0.2)
-        logger.info(f"  ✓ Train size: {len(train_likes):,}")
-        logger.info(f"  ✓ Test size: {len(test_likes):,}")
+        assert matrix.shape[0] == matrix.shape[1]
+        assert matrix.nnz > 0
+        assert len(user_to_idx) == len(idx_to_user)
 
-        # Verify temporal ordering
-        if train_likes['timestamp'].max() <= test_likes['timestamp'].min():
-            logger.info("  ✓ Temporal ordering verified")
-        else:
-            logger.warning("  ⚠ Temporal ordering may have overlap")
+    def test_temporal_split_ordering(self, sample_likes_df):
+        loader = DataLoader.__new__(DataLoader)
+        preprocessor = DataPreprocessor(loader)
 
-        # Test profile text creation
-        logger.info("\n  c) Creating profile texts...")
-        profile_texts = preprocessor.create_profile_text(users_df)
-        logger.info(f"  ✓ Created {len(profile_texts)} profile texts")
-        logger.info(f"  ✓ Sample: {profile_texts.iloc[0][:100]}...")
+        train, test = preprocessor.train_test_split_temporal(sample_likes_df, test_size=0.2)
 
-        # Test preference filtering
-        logger.info("\n  d) Testing preference filtering...")
-        sample_user = users_df.iloc[0]
-        filtered_candidates = preprocessor.filter_by_preferences(
-            sample_user, users_df, users_df, exclude_user_ids=set()
+        # train should be before test chronologically
+        assert train['timestamp'].max() <= test['timestamp'].min()
+        assert len(train) + len(test) == len(sample_likes_df)
+
+    def test_profile_text_creation(self, sample_users_df):
+        loader = DataLoader.__new__(DataLoader)
+        preprocessor = DataPreprocessor(loader)
+
+        profiles = preprocessor.create_profile_text(sample_users_df)
+
+        assert len(profiles) == len(sample_users_df)
+        assert all(isinstance(p, str) and len(p) > 0 for p in profiles)
+
+    def test_interaction_features(self, sample_users_df, sample_likes_df, sample_matches_df):
+        loader = DataLoader.__new__(DataLoader)
+        preprocessor = DataPreprocessor(loader)
+
+        features = preprocessor.create_interaction_features(
+            sample_users_df, sample_likes_df, sample_matches_df
         )
-        logger.info(f"  ✓ User preferences applied")
-        logger.info(f"  ✓ Candidates before filter: {len(users_df)}")
-        logger.info(f"  ✓ Candidates after filter: {len(filtered_candidates)}")
 
-        # Test interaction features
-        logger.info("\n  e) Creating interaction features...")
-        features = preprocessor.create_interaction_features(users_df, likes_df, matches_df)
-        logger.info(f"  ✓ Features created: {list(features.columns)}")
-        logger.info(f"  ✓ Feature shape: {features.shape}")
+        assert len(features) == len(sample_users_df)
+        assert 'likes_given' in features.columns
+        assert 'likes_received' in features.columns
 
-        # Test user history
-        logger.info("\n  f) Testing user history retrieval...")
-        sample_user_id = users_df.iloc[0]['user_id']
-        history = preprocessor.get_user_history(sample_user_id, likes_df, matches_df)
-        logger.info(f"  ✓ User {sample_user_id[:8]}... history:")
-        logger.info(f"    - Liked: {len(history['liked'])} users")
-        logger.info(f"    - Liked by: {len(history['liked_by'])} users")
-        logger.info(f"    - Matches: {len(history['matches'])} users")
 
-        logger.info("\n" + "=" * 60)
-        logger.info("✓ ALL TESTS PASSED SUCCESSFULLY")
-        logger.info("=" * 60)
+class TestDataLoader:
+    """Basic sanity tests for DataLoader."""
 
-    except Exception as e:
-        logger.error(f"Error in DataPreprocessor: {e}")
-        raise
-
-if __name__ == "__main__":
-    main()
+    def test_loader_initializes(self):
+        # just check the class can be instantiated
+        # actual file loading tested separately with real data
+        loader = DataLoader()
+        assert hasattr(loader, 'data_dir')

@@ -456,6 +456,26 @@ git push
 - **[TOOLING.md](TOOLING.md)** - Modern tooling guide (Just, UV, Commitizen)
 - **[justfile](justfile)** - All available commands and workflows
 
+## Lessons Learned
+
+A few things I picked up while building this:
+
+**Synthetic data is harder than it looks.** Getting the right balance of signal (so models can learn something) vs noise (so it's realistic) took several iterations. Too clean and the metrics look suspiciously good. Too noisy and nothing works.
+
+**Evaluation metrics can be misleading.** High Precision@K doesn't always mean good recommendations. Had to add diversity and coverage metrics to get a fuller picture. In production you'd also want novelty and serendipity metrics.
+
+**Cold-start is still hard.** The hybrid approach helps (NLP can recommend for new users), but there's no magic solution. Real systems use onboarding flows to collect preferences upfront.
+
+**What I'd do differently:**
+- Add matrix factorization (SVD/ALS) as a baseline. It's simpler than neural approaches and often competitive.
+- Build an A/B testing simulation to compare models on business metrics, not just ranking metrics.
+- Add an online learning component. Real recommenders update continuously, not in batch.
+
+**What's not included (intentionally):**
+- Neural collaborative filtering. Wanted to keep dependencies minimal and focus on interpretable models.
+- Real-time serving infrastructure. This is an offline evaluation project, not a production system.
+- Privacy/fairness analysis. Important for production, but out of scope here.
+
 ## License
 
 _(To be added)_
